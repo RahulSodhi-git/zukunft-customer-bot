@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -22,15 +23,20 @@ class CustomerStrategy:
     Stop also pauses entries and only terminates after the exchange reports flat.
     """
 
-    def __init__(self, user_id, state_dir, binance, coinalyze):
+    def __init__(self, user_id, state_dir, binance, coinalyze, *, demo=False, expires_at=None):
         self.directory = state_dir / "customers" / str(UUID(user_id))
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.binance = binance
         self.coinalyze = coinalyze
         self.process = None
         self.log_handle = None
+        self.demo = demo
+        self.expires_at = datetime.fromisoformat(expires_at.replace('Z','+00:00')).timestamp() if expires_at else None
 
     def reconcile(self, account, positions):
+        if self.demo and (self.expires_at is None or time.time() >= self.expires_at):
+            self.shutdown()
+            return 'stopped', 'Demo expired.'
         desired = account.get("desired_state", "paused")
         capital = float(account.get("capital_amount") or 0)
         running = self.process is not None and self.process.poll() is None
@@ -48,7 +54,7 @@ class CustomerStrategy:
         if not self.coinalyze or not self.coinalyze.get("apiKey"):
             return "paused", "Verified Coinalyze credentials are required."
         atomic_json(self.directory / "ui_settings.json", {
-            "live_mode": True, "trading_capital": capital,
+            "live_mode": not self.demo, "trading_capital": capital,
         })
         if not running:
             # Never silently restart a crashed trading engine. Operator review is required.
@@ -76,7 +82,8 @@ class CustomerStrategy:
                 stdout=self.log_handle, stderr=subprocess.STDOUT,
             )
             # Secret transport is a pipe, not command-line arguments or disk files.
-            payload = {"binance": self.binance, "coinalyze": self.coinalyze, "capital": capital}
+            payload = {"binance": self.binance, "coinalyze": self.coinalyze, "capital": capital,
+                       "environment":'demo' if self.demo else 'live', "expiresAt":self.expires_at}
             self.process.stdin.write((json.dumps(payload) + "\n").encode())
             self.process.stdin.close()
         monitor = self.directory / "exit_monitor_status.json"

@@ -48,6 +48,8 @@ class BinanceTrader:
         # testnet=None -> follow the ACTIVE account (dashboard toggle / .env default). Pass True/False to
         # force a specific account (the bot does this on a live switch). Keys are picked to match.
         self.testnet = settings.active_testnet() if testnet is None else bool(testnet)
+        if os.getenv('CUSTOMER_MODE') == 'demo':
+            self.testnet = True  # A Demo process may never switch to live endpoints.
         self.dry_run = settings.DRY_RUN
         sk, ss, fk, fs = settings.keys_for(self.testnet)
         if not sk and not fk:
@@ -57,6 +59,8 @@ class BinanceTrader:
         # Separate clients so spot & futures keys can differ (split testnets).
         self.spot = Client(sk, ss, testnet=self.testnet, requests_params={"timeout": 10})
         self.fut = Client(fk, fs, testnet=self.testnet, requests_params={"timeout": 10})
+        if os.getenv('CUSTOMER_MODE') == 'demo':
+            self.fut.FUTURES_TESTNET_URL = 'https://demo-fapi.binance.com/fapi'
         self._sync_time()          # align to Binance clock -> avoids APIError(-1021) on drift
 
     def _sync_time(self):

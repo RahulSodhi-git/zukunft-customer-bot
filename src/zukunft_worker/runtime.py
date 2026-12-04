@@ -19,12 +19,16 @@ class TenantRuntime:
         self.credential_version = int(account.get("credential_version", 0))
         self.desired_state = str(account.get("desired_state", "paused"))
         self.execution_enabled = execution_enabled
-        self.client = BinanceFutures(binance_credentials["apiKey"], binance_credentials["apiSecret"])
+        self.demo = account.get('account_type') == 'starter_demo'
+        if self.demo:
+            self.client = BinanceFutures(binance_credentials["apiKey"], binance_credentials["apiSecret"], base_url='https://demo-fapi.binance.com')
+        else:
+            self.client = BinanceFutures(binance_credentials["apiKey"], binance_credentials["apiSecret"])
         self.state_path = state_dir / f"{self.user_id}.json"
         self.state = self._load_state()
         self.account = account
         self.strategy = (CustomerStrategy(self.user_id, state_dir, binance_credentials,
-                                         coinalyze_credentials) if execution_enabled else None)
+                                         coinalyze_credentials, demo=self.demo, expires_at=account.get('demo_expires_at')) if execution_enabled else None)
 
     def _load_state(self) -> dict[str, Any]:
         try:

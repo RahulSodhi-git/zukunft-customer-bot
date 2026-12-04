@@ -32,6 +32,8 @@ ACCOUNT_STATUS_FILE = _ROOT / "account_status.json"
 def active_testnet():
     """True = demo/testnet, False = live. Reads the bot's ACTIVE account (account_status.json),
     falling back to the .env USE_TESTNET default."""
+    if os.getenv('CUSTOMER_MODE') in {'demo','live'}:
+        return os.getenv('CUSTOMER_MODE') == 'demo'
     try:
         v = json.load(open(ACCOUNT_STATUS_FILE)).get("testnet")
         if v is not None:

@@ -19,6 +19,8 @@ from .crypto import CredentialDecryptor
 class Verifier:
     def __init__(self, state_file: Path):
         self.state_file = state_file
+        self.environment = "demo" if "demo" in state_file.stem else "live"
+        self.base_url = "https://demo-fapi.binance.com" if self.environment == "demo" else "https://fapi.binance.com"
         try:
             self.retry_at = float(json.loads(state_file.read_text())["retryAt"])
         except (OSError, ValueError, KeyError):
@@ -29,9 +31,9 @@ class Verifier:
             return {"status": "failed", "message": "Binance verification is cooling down. Please wait before retrying; your keys were not rejected."}
         try:
             # Exchange time avoids timestamp failures on newly provisioned hosts.
-            with urllib.request.urlopen("https://fapi.binance.com/fapi/v1/time", timeout=8) as response:
+            with urllib.request.urlopen(f"{self.base_url}/fapi/v1/time", timeout=8) as response:
                 offset = int(json.loads(response.read())["serverTime"]) - int(time.time() * 1000)
-            client = BinanceFutures(credential["apiKey"], credential["apiSecret"])
+            client = BinanceFutures(credential["apiKey"], credential["apiSecret"], base_url=self.base_url)
             account = client._signed_get("/fapi/v2/account", timestamp_offset=offset, timeout=10)
             wallet = Decimal(str(account["totalWalletBalance"]))
             available = Decimal(str(account["availableBalance"]))
@@ -79,12 +81,17 @@ def main() -> None:
     settings = Settings.from_env()
     plane = ControlPlane(settings.api_base_url, settings.worker_token)
     decryptor = CredentialDecryptor(settings.private_key_path)
-    verifier = Verifier(settings.state_dir / "verification-cooldown.json")
+    verifiers = {mode:Verifier(settings.state_dir / f"verification-{mode}-cooldown.json") for mode in ('live','demo')}
     while True:
         try:
             job = plane._request("GET", "/worker/verification").get("job")
             if job:
-                result = verifier.verify(decryptor.decrypt(job["ciphertext"]))
+                credential = decryptor.decrypt(job["ciphertext"])
+                mode = credential.get('environment','live')
+                try:
+                    result = verifiers[mode].verify(credential)
+                finally:
+                    credential.clear()
                 plane._request("POST", f"/worker/verification/{job['id']}", result)
         except Exception:
             print("Verification control plane unavailable; retrying safely.", flush=True)

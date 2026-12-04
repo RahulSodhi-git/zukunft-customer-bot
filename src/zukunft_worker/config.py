@@ -21,6 +21,7 @@ class Settings:
     state_dir: Path
     poll_seconds: int
     execution_enabled: bool
+    max_engines: int = 1
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -33,5 +34,6 @@ class Settings:
             state_dir=Path(os.getenv("STATE_DIR", "/var/lib/zukunft-worker/state")),
             poll_seconds=poll_seconds,
             execution_enabled=os.getenv("EXECUTION_ENABLED", "false").lower() == "true",
+            max_engines=max(1,int(os.getenv('MAX_ENGINES','1'))),
         )
 

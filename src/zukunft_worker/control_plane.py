@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+import urllib.parse
+import os
 from typing import Any
 
 
@@ -28,7 +30,8 @@ class ControlPlane:
             raise RuntimeError(f"Control plane returned {exc.code}: {detail}") from exc
 
     def accounts(self) -> list[dict[str, Any]]:
-        return list(self._request("GET", "/worker/accounts").get("accounts", []))
+        worker_id = urllib.parse.quote(os.getenv('WORKER_ID','zukunft-customers-01'), safe='')
+        return list(self._request("GET", f"/worker/accounts?workerId={worker_id}").get("accounts", []))
 
     def heartbeat(self, worker_id: str, accounts: list[dict[str, Any]]) -> None:
         self._request("POST", "/worker/heartbeat", {"workerId": worker_id, "accounts": accounts})

@@ -1,4 +1,55 @@
-# Setup readiness — 10 October 2026
+# Release candidate — 4 December 2026
+
+Branch `demo-live-automation` in frontend, backend and customer-worker repositories.
+Not deployed to production: Oracle host-key identity changed and has not been
+verified through its console. The user supplied a local SSH-key path and confirmed
+the public IP, but did not yet provide trusted confirmation of the host fingerprint.
+Do not disable StrictHostKeyChecking or send worker credentials to that host yet.
+
+Implemented in this candidate:
+- Two signup options: 7-day Demo and Live. No payment gateway or paid-access gate.
+- The Demo clock starts at verified account creation and is enforced by PostgreSQL
+  timestamps on every authenticated request, including already-issued tokens.
+- API connection mode is server-selected from the account type and RSA-encrypted
+  to the worker. Demo uses https://demo-fapi.binance.com; Live uses fapi.binance.com.
+  A Demo engine is forced to testnet even if an explicit live-switch is requested.
+- Both saved API connections automatically make an account eligible for a private
+  workspace. Capital is required only to Start, not to prepare that workspace.
+- Idempotent desired-state reconciliation, persisted worker ownership and credential
+  versions keep normal provisioning automatic. Duplicate workers cannot claim the
+  same account; ownership recovery is intentionally not an unsafe automatic takeover.
+- Engine capacity is bounded by MAX_ENGINES (default 1 for the small pilot VM).
+  Prepared workspaces can queue Start until a slot is available. This is not a
+  guarantee that the current free VM supports 100 concurrently trading customers.
+- Demo access ends at seven days. The API sweeps expired Demo users every minute
+  while running and on startup; FK cascades remove app credentials, profiles, OTPs,
+  snapshots and temporary connection jobs. Anonymous, worker-scoped cleanup jobs
+  persist only until the owning worker acknowledges deleting its local state.
+- Demo engine watchdog exits at its deadline; it never places real-money trades.
+- Provider backups, email delivery records and Binance-side account/history data
+  are outside application cascade deletion and follow their separate retention.
+  If a service is down, deletion catches up on recovery; no exact-time physical
+  purge of every copy is claimed.
+- Real local PostgreSQL/HTTP integration test covers signup, OTP, both account types,
+  no-payment access, RSA job handoff, automatic workspace eligibility before capital,
+  duplicate-worker exclusion, expiry, cascade deletion and Live-account preservation.
+  Email and exchange providers are simulated. No live orders were placed.
+- Python: 99 tests, 98 passed / 1 intentional old-dashboard skip. Frontend: 1,000
+  simulated page lifecycles, inline-script checks, Demo countdown and expiry logout;
+  Demo and Live signup layouts were also checked in Chrome.
+- Backend dependencies updated, including Zod 4 migration; npm audit: 0 known issues.
+- CI runs real PostgreSQL integration tests on Node 22/24 plus worker/interface tests.
+
+Still required before production deployment:
+1. Verify the Oracle host fingerprint via a trusted console and establish access.
+2. Deploy the new backend and matching worker together; verify RSA/token configuration,
+   worker ID, state permissions, maintenance loop and actual service heartbeats.
+3. Perform real email delivery and Binance Demo/Testnet acceptance tests, including
+   expiry/cleanup and safe order recovery, before enabling any execution.
+4. Complete shared market-data/request-budget work and capacity/load testing before
+   increasing concurrent trading capacity. Keep the original tradebot untouched.
+
+## Historical October status (superseded by this candidate)
 
 The new API-only interface and customer backend are deployed. Not ready for live trading.
 

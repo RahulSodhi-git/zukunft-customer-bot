@@ -8,6 +8,8 @@ from .control_plane import ControlPlane
 from .crypto import CredentialDecryptor
 from .runtime import TenantRuntime
 from .strategy import atomic_json
+from .cleanup import remove_demo_state
+from datetime import datetime
 
 LOGGER = logging.getLogger("zukunft-worker")
 
@@ -42,16 +44,36 @@ class WorkerAgent:
                 if runtime is None or runtime.credential_version != version:
                     credentials = self.decryptor.decrypt(str(account["binance_ciphertext"]))
                     coinalyze = self.decryptor.decrypt(str(account["coinalyze_ciphertext"]))
-                    # 1 GB host: deliberately limit the first live pilot to one customer.
-                    admitted = self.settings.execution_enabled and not any(
-                        item.strategy for key, item in self.runtimes.items() if key != user_id)
+                    # Provision every workspace automatically, but allocate scarce
+                    # engine processes only when Start is requested and capacity exists.
+                    admitted = False
                     runtime = TenantRuntime(account, credentials, self.settings.state_dir,
                                             admitted, coinalyze)
                     self.runtimes[user_id] = runtime
                     LOGGER.info("Provisioned customer %s", account.get("customer_number"))
                 else:
                     runtime.update(account)
+                process = runtime.strategy.process if runtime.strategy else None
+                alive = process is not None and process.poll() is None
+                used = sum(1 for key,item in self.runtimes.items() if key != user_id
+                           and item.strategy and item.strategy.process
+                           and item.strategy.process.poll() is None)
+                waiting = (account.get('desired_state')=='running' and not alive
+                           and used >= getattr(self.settings,'max_engines',1))
+                if (self.settings.execution_enabled and not runtime.strategy and not waiting
+                        and account.get('desired_state')=='running'
+                        and float(account.get('capital_amount') or 0)>=100):
+                    runtime = TenantRuntime(account,
+                        self.decryptor.decrypt(str(account['binance_ciphertext'])),
+                        self.settings.state_dir,True,
+                        self.decryptor.decrypt(str(account['coinalyze_ciphertext'])))
+                    self.runtimes[user_id]=runtime
+                if waiting and runtime.strategy:
+                    runtime.update({**account,'desired_state':'paused'})
                 snapshot = runtime.snapshot()
+                if waiting:
+                    snapshot['actualState']='paused'
+                    snapshot['error']='Your workspace is ready; Start is queued until worker capacity is available.'
                 runtime.last_snapshot = snapshot
                 snapshots.append(snapshot)
             except Exception as exc:  # one customer must never stop the others
@@ -70,6 +92,12 @@ class WorkerAgent:
                 })
         for user_id in set(self.runtimes) - active_ids:
             runtime = self.runtimes[user_id]
+            if getattr(runtime, 'demo', False):
+                if runtime.strategy:
+                    runtime.strategy.shutdown()
+                remove_demo_state(self.settings.state_dir,user_id)
+                self.runtimes.pop(user_id,None)
+                continue
             if runtime.strategy and runtime.strategy.process:
                 # Subscription/connection loss must not abandon open-position exits.
                 runtime.update({**runtime.account, "desired_state": "paused"})
@@ -80,6 +108,21 @@ class WorkerAgent:
             else:
                 self.runtimes.pop(user_id, None)
         self.control.heartbeat(self.settings.worker_id, snapshots)
+        # A durable tombstone lets cleanup resume after a worker/server restart.
+        cleanup = self.control._request('GET','/worker/cleanup?workerId='+self.settings.worker_id)
+        if isinstance(cleanup,dict):
+            done=[]
+            for user_id in cleanup.get('users',[]):
+                runtime=self.runtimes.get(user_id)
+                if runtime and not runtime.demo:
+                    raise RuntimeError('Refusing to delete live customer state')
+                if runtime and runtime.strategy:
+                    runtime.strategy.shutdown()
+                remove_demo_state(self.settings.state_dir,user_id)
+                self.runtimes.pop(user_id,None)
+                done.append(user_id)
+            if done:
+                self.control._request('POST','/worker/cleanup',{'users':done,'workerId':self.settings.worker_id})
         return len(snapshots)
 
     def run_forever(self) -> None:
