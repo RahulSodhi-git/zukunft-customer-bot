@@ -20,7 +20,7 @@ class ControlPlane:
             f"{self.base_url}{path}",
             data=body,
             method=method,
-            headers={"Content-Type": "application/json", "X-Worker-Token": self.token},
+            headers={"Content-Type": "application/json", "X-Worker-Token": self.token, "X-Worker-Protocol":"2"},
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:

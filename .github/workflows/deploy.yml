@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: vars.PRODUCTION_DEPLOY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: vars.PRODUCTION_DEPLOY_ENABLED == 'true' && vars.CUSTOMER_SERVER_IDENTITY_VERIFIED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: production
     steps:
