@@ -1,4 +1,10 @@
-# Zukunft customer worker
+<p align="center"><img src="assets/animated-worker-pipeline.svg" alt="Animated Zukunft customer-worker architecture" width="100%"></p>
+
+# Zukunft Customer Worker
+
+<p align="center"><strong>Safety-gated account orchestration with isolated trading-engine processes.</strong></p>
+
+<p align="center"><img alt="Python" src="https://img.shields.io/badge/Python-worker-3776AB?logo=python&logoColor=white"> <img alt="Read only" src="https://img.shields.io/badge/default-read--only-2E8B57"> <img alt="Execution locked" src="https://img.shields.io/badge/execution-locked-B22222"> <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/RahulSodhi-git/zukunft-customer-bot/ci.yml?label=CI"></p>
 
 Oracle worker for Zukunft Trading. A supervisor reconciles customer accounts; each admitted trading engine runs in a separate process and state directory. The initial 1 GB VM pilot admits only one live engine. This is logical account separation, not separate OS/container security boundaries.
 
